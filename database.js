@@ -35,17 +35,27 @@ function seedDatabase(){
     unbatched: UNBATCHED.map(e => ({ ...e })),
     funnel: FUNNEL.map(f => ({ ...f })),
     stops: STOPS.map(s => ({ ...s })),
+    partners: PARTNERS.map(p => ({ ...p })),
     pendingRequests: [],
     attendance: {},
     logSeq: 2000,
-    stopSeq: Math.max(...STOPS.map(s => s.id))
+    stopSeq: Math.max(...STOPS.map(s => s.id)),
+    partnerSeq: PARTNERS.length ? Math.max(...PARTNERS.map(p => p.id)) : 0
   };
 }
 
 function loadDatabase(){
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      // Fill in anything a newer version of this prototype added (like
+      // "partners") that isn't in an older saved database yet, without
+      // touching what's already there.
+      const fresh = seedDatabase();
+      Object.keys(fresh).forEach(k => { if (parsed[k] === undefined) parsed[k] = fresh[k]; });
+      return parsed;
+    }
   } catch (err) {
     console.warn('Could not read the saved database, starting from the real seed data', err);
   }
@@ -72,10 +82,11 @@ function importDatabaseFile(file){
   reader.onload = () => {
     try {
       const parsed = JSON.parse(reader.result);
-      ['employees','changeLogs','batches','unbatched','funnel','stops','pendingRequests','attendance']
+      ['employees','changeLogs','batches','unbatched','funnel','stops','partners','pendingRequests','attendance']
         .forEach(k => { if (parsed[k] !== undefined) DB[k] = parsed[k]; });
       if (typeof parsed.logSeq === 'number') DB.logSeq = parsed.logSeq;
       if (typeof parsed.stopSeq === 'number') DB.stopSeq = parsed.stopSeq;
+      if (typeof parsed.partnerSeq === 'number') DB.partnerSeq = parsed.partnerSeq;
       persist();
       toast('Database imported — reloading…');
       setTimeout(() => location.reload(), 700);

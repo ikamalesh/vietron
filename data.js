@@ -527,3 +527,4 @@ const STOPS = [
   {"id":12, "route":"Self", "stop":"Own-Transport"}
 ];
 const SHIFTS = ["Morning", "Evening"];
+const PARTNERS = [];

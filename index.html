@@ -247,6 +247,7 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
       <button class="tab">Hiring</button>
       <button class="tab active new" data-ops-tab="allpeople">All Employees</button>
       <button class="tab new" data-ops-tab="masterlog">Master log</button>
+      <button class="tab new" data-ops-tab="partners">Manage partners</button>
     </div>
 
     <!-- ALL PEOPLE -->
@@ -289,6 +290,21 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
         </table>
       </div>
     </div>
+
+    <!-- MANAGE PARTNERS -->
+    <div id="ops-partners" class="opstab" style="display:none;">
+      <div class="toolbar">
+        <button class="btn-primary" onclick="openAddPartnerModal()">+ Add partner</button>
+        <div class="spacer"></div>
+        <span class="count-pill" id="partnersCount"></span>
+      </div>
+      <div class="tablewrap">
+        <table class="data">
+          <thead><tr><th>Username</th><th>Password</th><th>Portal access</th><th></th></tr></thead>
+          <tbody id="partnersTableBody"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -315,7 +331,7 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
           <div class="field"><label for="transUserInput">Username</label><input type="text" id="transUserInput" placeholder="transporter1"></div>
           <div class="field"><label for="transPassInput">Password</label><input type="password" id="transPassInput" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
           <button class="btn-primary" onclick="loginAs('transporter')">Sign in</button>
-          <div class="hint">Demo: any credentials work</div>
+          <div class="hint">Add a partner under Manage partners in the dashboard, then sign in with those credentials</div>
         </div>
       </div>
     </div>
@@ -360,7 +376,7 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
     <div class="portal-hdr">
       <div class="chip" style="width:28px;height:28px;background:#17171a;color:#fff;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:500;">V</div>
       <div style="font-weight:500;">Vienna people portal</div>
-      <div class="role">Transporter<button class="btn-ghost" onclick="logout()">Log out</button></div>
+      <div class="role"><span id="transHeaderName">Transporter</span><button class="btn-ghost" onclick="logout()">Log out</button></div>
     </div>
     <div class="portal-body">
       <div class="ptabsrow">

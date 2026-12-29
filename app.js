@@ -26,6 +26,9 @@ let rosterViewMode = 'card';
 let stops = DB.stops;
 let stopSeq = DB.stopSeq;
 let attendance = DB.attendance;
+let partners = DB.partners;
+let partnerSeq = DB.partnerSeq;
+let currentPartner = null;
 const ATT_STATUSES = ['Present','Absent','Late','On leave'];
 
 function parseDoj(d){
@@ -138,7 +141,9 @@ document.querySelectorAll('[data-ops-tab]').forEach(btn=>{
     btn.classList.add('active');
     document.getElementById('ops-allpeople').style.display = btn.dataset.opsTab==='allpeople' ? '' : 'none';
     document.getElementById('ops-masterlog').style.display = btn.dataset.opsTab==='masterlog' ? '' : 'none';
+    document.getElementById('ops-partners').style.display = btn.dataset.opsTab==='partners' ? '' : 'none';
     if(btn.dataset.opsTab==='masterlog') renderMasterLog();
+    if(btn.dataset.opsTab==='partners') renderPartners();
   });
 });
 
@@ -437,8 +442,8 @@ document.getElementById('modalBg').addEventListener('click', e=>{ if(e.target.id
    PEOPLE PORTAL
    ==================================================================== */
 function loginAs(role){
-  document.getElementById('portal-login').style.display='none';
   if(role==='employee'){
+    document.getElementById('portal-login').style.display='none';
     const idStr = document.getElementById('empIdInput').value.trim();
     const id = parseInt(idStr,10);
     currentEmployee = employees.find(e=>e.candidateNo===id) || employees.find(e=>e.candidateNo===149);
@@ -446,15 +451,28 @@ function loginAs(role){
     document.getElementById('empHeaderName').textContent = `${currentEmployee.name} · #${currentEmployee.candidateNo}`;
     renderEmployeeDashboard();
   } else {
+    const username = document.getElementById('transUserInput').value.trim();
+    const password = document.getElementById('transPassInput').value;
+    const partner = partners.find(p=>p.transporterAccess && p.username.toLowerCase()===username.toLowerCase() && p.password===password);
+    if(!partner){
+      toast(partners.some(p=>p.transporterAccess)
+        ? 'Incorrect username or password'
+        : 'No partners set up yet — add one under Manage partners in the dashboard');
+      return;
+    }
+    currentPartner = partner;
+    document.getElementById('portal-login').style.display='none';
     document.getElementById('portal-transporter').style.display='';
+    document.getElementById('transHeaderName').textContent = partner.username;
     renderTransporter();
   }
 }
 function logout(){
   document.querySelectorAll('#app-portal .portalview').forEach(v=>v.style.display='none');
   document.getElementById('portal-login').style.display='';
-  currentEmployee = null; transSelected.clear();
+  currentEmployee = null; currentPartner = null; transSelected.clear();
   document.getElementById('empIdInput').value=''; document.getElementById('empPassInput').value='';
+  document.getElementById('transUserInput').value=''; document.getElementById('transPassInput').value='';
 }
 
 /* ---- employee dashboard ---- */
@@ -1132,6 +1150,96 @@ function deleteStop(id){
   persist();
   toast('Stop deleted');
   renderStopsMaster();
+}
+
+/* ====================================================================
+   OPS DASHBOARD — Manage partners
+   Logins for people.viennatechnologies.com held by external partners
+   (e.g. a transport vendor), separate from an employee's own ID-based
+   login. Each partner has one username/password and a flag for which
+   portal(s) they're allowed into.
+   ==================================================================== */
+function renderPartners(){
+  const body = document.getElementById('partnersTableBody');
+  const sorted = partners.slice().sort((a,b)=>a.username.localeCompare(b.username));
+  document.getElementById('partnersCount').textContent = `${partners.length} partner${partners.length===1?'':'s'}`;
+  body.innerHTML = sorted.map(p=>`
+    <tr>
+      <td>${p.username}</td>
+      <td>${p.password}</td>
+      <td>${[p.employeeAccess?'Employee login':null, p.transporterAccess?'Transporter login':null].filter(Boolean).map(a=>`<span class="cat-badge">${a}</span>`).join(' ') || '—'}</td>
+      <td><button class="btn-ghost" onclick="openEditPartnerModal(${p.id})">Edit</button> <button class="btn-ghost" style="color:var(--red-dark);" onclick="deletePartner(${p.id})">Delete</button></td>
+    </tr>`).join('')
+    || `<tr><td colspan="4" class="empty-note">No partners added yet</td></tr>`;
+}
+function partnerAccessFields(p){
+  return `
+    <div class="field"><label>Portal access</label>
+      <div style="display:flex;gap:18px;margin-top:4px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);font-weight:400;">
+          <input type="checkbox" id="pEmpAccess" ${p&&p.employeeAccess?'checked':''}> Employee login
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);font-weight:400;">
+          <input type="checkbox" id="pTransAccess" ${p&&p.transporterAccess?'checked':''}> Transporter login
+        </label>
+      </div>
+    </div>`;
+}
+function openAddPartnerModal(){
+  document.getElementById('modalBody').innerHTML = `
+    <h3>Add partner</h3>
+    <div class="msub">Creates a login for people.viennatechnologies.com</div>
+    <div class="field"><label for="pUsername">Username</label><input id="pUsername" placeholder="e.g. transporter1"></div>
+    <div class="field"><label for="pPassword">Password</label><input id="pPassword" placeholder="password"></div>
+    ${partnerAccessFields(null)}
+    <div class="modalactions">
+      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="savePartner()">Save</button>
+    </div>`;
+  openModal();
+}
+function openEditPartnerModal(id){
+  const p = partners.find(x=>x.id===id);
+  if(!p) return;
+  document.getElementById('modalBody').innerHTML = `
+    <h3>Edit partner</h3>
+    <div class="field"><label for="pUsername">Username</label><input id="pUsername" value="${p.username}"></div>
+    <div class="field"><label for="pPassword">Password</label><input id="pPassword" value="${p.password}"></div>
+    ${partnerAccessFields(p)}
+    <div class="modalactions">
+      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="savePartner(${id})">Save</button>
+    </div>`;
+  openModal();
+}
+function savePartner(id){
+  const username = document.getElementById('pUsername').value.trim();
+  const password = document.getElementById('pPassword').value.trim();
+  const employeeAccess = document.getElementById('pEmpAccess').checked;
+  const transporterAccess = document.getElementById('pTransAccess').checked;
+  if(!username || !password){ toast('Enter a username and password'); return; }
+  if(!employeeAccess && !transporterAccess){ toast('Give this partner access to at least one portal'); return; }
+  const dupe = partners.find(p=>p.username.toLowerCase()===username.toLowerCase() && p.id!==id);
+  if(dupe){ toast('That username is already in use'); return; }
+  if(id){
+    const p = partners.find(x=>x.id===id);
+    if(!p) return;
+    Object.assign(p,{username,password,employeeAccess,transporterAccess});
+  } else {
+    partnerSeq++;
+    DB.partnerSeq = partnerSeq;
+    partners.push({id:partnerSeq, username, password, employeeAccess, transporterAccess});
+  }
+  persist();
+  closeModal();
+  toast(id?'Partner updated':'Partner added');
+  renderPartners();
+}
+function deletePartner(id){
+  partners = DB.partners = partners.filter(p=>p.id!==id);
+  persist();
+  toast('Partner deleted');
+  renderPartners();
 }
 
 /* ---------------- resizable columns ---------------- */
