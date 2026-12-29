@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vienna people systems prototype</title>
+<style>
+:root{
+  --ink:#17171a; --muted:#8a8690; --faint:#b8b3bb;
+  --bg:#fdf6f8; --surface:#ffffff; --border:#efe3e7; --border-strong:#e3d3d9;
+  --accent:#c4476b; --accent-bg:#fbeaf0; --accent-dark:#72243e;
+  /* status / tag colors collapsed to the dashboard's own palette: ink, gray and the one accent pink — no extra hues */
+  --green:#17171a; --green-bg:#17171a; --green-dark:#ffffff;
+  --amber:#72243e; --amber-bg:#fbeaf0; --amber-dark:#72243e;
+  --red:#5e5a62; --red-bg:#ece8ea; --red-dark:#5e5a62;
+  --purple:#17171a; --purple-bg:#f0eef1; --purple-dark:#4a454c;
+  --radius:10px;
+  font-family:-apple-system,"Segoe UI",Inter,Arial,sans-serif;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;}
+button{font-family:inherit;cursor:pointer;}
+input,select,textarea{font-family:inherit;font-size:13px;}
+a{color:inherit;}
+
+/* ---------- prototype switcher ---------- */
+#protobar{
+  background:var(--ink);color:#fff;padding:10px 20px;display:flex;align-items:center;gap:14px;
+  font-size:12.5px;position:sticky;top:0;z-index:200;
+}
+#protobar b{font-weight:500;color:#fff;}
+#protobar .tag{color:#c9c6cc;}
+#protobar .sw{display:flex;gap:6px;margin-left:auto;}
+#protobar button.swbtn{
+  background:#2c2c30;color:#e9e7ea;border:1px solid #3c3c40;border-radius:7px;padding:6px 12px;font-size:12.5px;
+}
+#protobar button.swbtn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+#protobar button.dbbtn{background:#2c2c30;color:#e9e7ea;border:1px solid #3c3c40;border-radius:7px;padding:6px 12px;font-size:12.5px;margin-left:6px;}
+#protobar button.dbbtn:hover{background:#3c3c40;}
+
+/* ---------- layout shells ---------- */
+.screen{display:none;}
+.screen.active{display:block;}
+
+/* ===================== OPS DASHBOARD ===================== */
+#app-ops{display:flex;min-height:calc(100vh - 42px);}
+.sidebar{width:230px;background:var(--surface);border-right:1px solid var(--border);padding:18px 14px;flex-shrink:0;}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;}
+.brand .chip{width:30px;height:30px;border-radius:8px;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:15px;}
+.brand .name{font-weight:500;font-size:15px;}
+.navlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;}
+.navlist li a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:13.5px;}
+.navlist li a .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0;}
+.navlist li a.active{background:var(--accent-bg);color:var(--accent-dark);font-weight:500;}
+.navlist li a.active .dot{background:var(--accent);}
+.navlist li a:not(.active):hover{background:var(--bg);}
+
+.main{flex:1;padding:26px 34px;min-width:0;}
+.pagehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
+.pagehead h1{font-size:20px;font-weight:500;margin:0;}
+.btn-primary{background:var(--ink);color:#fff;border:none;border-radius:8px;padding:9px 16px;font-size:13.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px;}
+.btn-secondary{background:var(--surface);color:var(--ink);border:1px solid var(--border-strong);border-radius:8px;padding:8px 14px;font-size:13px;}
+.btn-ghost{background:transparent;border:none;color:var(--muted);font-size:13px;padding:6px 8px;border-radius:6px;}
+.btn-ghost:hover{background:var(--bg);}
+
+.tabsrow{display:flex;gap:22px;border-bottom:1px solid var(--border);margin-bottom:22px;overflow-x:auto;}
+.tabsrow .tab{padding:0 0 11px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;background:none;border-left:none;border-right:none;border-top:none;}
+.tabsrow .tab.active{color:var(--ink);font-weight:500;border-bottom-color:var(--accent);}
+.tabsrow .tab.new::after{content:"new";font-size:9.5px;background:var(--purple-bg);color:var(--purple-dark);border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:2px;}
+
+.tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-bottom:20px;}
+.tiles.tiles-5{grid-template-columns:repeat(5,1fr);}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;}
+.tile .n{font-size:22px;font-weight:500;}
+.tile .l{font-size:12px;color:var(--muted);margin-top:2px;}
+
+.toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;align-items:center;}
+.toolbar input[type=text],.toolbar select{
+  border:1px solid var(--border-strong);border-radius:8px;padding:8px 11px;background:var(--surface);color:var(--ink);
+}
+.toolbar input[type=text]{min-width:220px;}
+.toolbar .spacer{flex:1;}
+.count-pill{font-size:12px;color:var(--muted);}
+
+table.data{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+table.data th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.02em;color:var(--muted);font-weight:500;padding:10px 14px;border-bottom:1px solid var(--border);background:#fffbfc;white-space:nowrap;position:relative;overflow:hidden;text-overflow:ellipsis;}
+table.data .col-resizer{position:absolute;top:0;right:-4px;width:8px;height:100%;cursor:col-resize;z-index:5;}
+table.data .col-resizer:hover,table.data .col-resizer.active{background:var(--accent-bg);}
+table.data th.sortable{cursor:pointer;user-select:none;}
+table.data th.sortable:hover{color:var(--ink);}
+table.data th.sortable .arrow{display:inline-block;width:10px;color:var(--faint);}
+table.data th.sortable.sorted .arrow{color:var(--ink);}
+table.data td{padding:10px 14px;border-bottom:1px solid var(--border);font-size:13.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+table.data tbody tr:last-child td{border-bottom:none;}
+table.data tbody tr{cursor:pointer;}
+table.data tbody tr:hover{background:var(--accent-bg);}
+.tablewrap{overflow-x:auto;border-radius:var(--radius);}
+
+.pill{display:inline-flex;align-items:center;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:500;}
+.pill.active{background:var(--green-bg);color:var(--green-dark);}
+.pill.inactive{background:#f0eef1;color:#5e5e5e;}
+.pill.quit,.pill.terminated{background:var(--red-bg);color:var(--red-dark);}
+.pill.pending{background:var(--amber-bg);color:var(--amber-dark);}
+.cat-badge{display:inline-flex;align-items:center;border-radius:6px;padding:2px 8px;font-size:11.5px;background:var(--purple-bg);color:var(--purple-dark);}
+.cat-badge.lead{background:var(--accent-bg);color:var(--accent-dark);}
+
+/* slide-over */
+.overlay{position:fixed;inset:0;background:rgba(20,20,19,.35);display:none;z-index:300;}
+.overlay.show{display:block;}
+.drawer{position:fixed;top:0;right:0;height:100%;width:420px;max-width:92vw;background:var(--surface);
+  box-shadow:-8px 0 24px rgba(0,0,0,.08);transform:translateX(100%);transition:transform .22s ease;z-index:310;
+  overflow-y:auto;padding:24px;}
+.drawer.show{transform:translateX(0);}
+.drawer h2{font-size:17px;margin:0 0 2px;}
+.drawer .sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:9px 10px;font-size:13.3px;margin-bottom:18px;}
+.kv .k{color:var(--muted);}
+.section-title{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);font-weight:500;margin:20px 0 10px;}
+.minilog{display:flex;flex-direction:column;gap:10px;}
+.minilog .item{border-left:2px solid var(--border-strong);padding:2px 0 2px 12px;}
+.minilog .item .t1{font-size:13px;}
+.minilog .item .t2{font-size:11.5px;color:var(--muted);}
+
+/* modal */
+.modalbg{position:fixed;inset:0;background:rgba(20,20,19,.4);display:none;align-items:center;justify-content:center;z-index:320;}
+.modalbg.show{display:flex;}
+.modal{background:var(--surface);border-radius:14px;padding:24px;width:460px;max-width:92vw;max-height:88vh;overflow-y:auto;}
+.modal.modal-wide{width:860px;}
+.modal h3{margin:0 0 4px;font-size:16px;}
+.modal .msub{color:var(--muted);font-size:13px;margin-bottom:16px;}
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px;}
+.field input,.field select,.field textarea{width:100%;border:1px solid var(--border-strong);border-radius:8px;padding:9px 11px;background:var(--bg);}
+.field textarea{resize:vertical;min-height:60px;}
+.modalactions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}
+
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;
+  border-radius:9px;font-size:13.5px;z-index:400;display:none;box-shadow:0 8px 20px rgba(0,0,0,.18);}
+.toast.show{display:block;}
+
+/* ===================== PEOPLE PORTAL ===================== */
+#app-portal{min-height:calc(100vh - 42px);display:flex;flex-direction:column;}
+.portal-hdr{display:flex;align-items:center;gap:10px;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--surface);}
+.portal-hdr .role{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:12px;}
+
+.login-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:40px 20px;}
+.login-cards{display:grid;grid-template-columns:repeat(2,250px);gap:18px;}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px;}
+.login-card .icon{width:38px;height:38px;border-radius:10px;background:var(--accent-bg);color:var(--accent-dark);
+  display:flex;align-items:center;justify-content:center;font-weight:500;margin-bottom:12px;}
+.login-card h3{margin:0 0 3px;font-size:15px;}
+.login-card .d{color:var(--muted);font-size:12.5px;margin-bottom:14px;}
+.login-card .field{margin-bottom:10px;}
+.login-card .field label{font-size:11.5px;}
+.login-card .field input{padding:8px 10px;}
+.login-card button{width:100%;margin-top:4px;}
+.login-card .hint{font-size:11px;color:var(--faint);margin-top:8px;}
+
+.portal-body{flex:1;padding:26px 34px;}
+.ptabsrow{display:flex;gap:20px;border-bottom:1px solid var(--border);margin-bottom:20px;overflow-x:auto;}
+.ptabsrow .tab{padding:0 0 11px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;background:none;border-left:none;border-right:none;border-top:none;}
+.ptabsrow .tab.active{color:var(--ink);font-weight:500;border-bottom-color:var(--accent);}
+.badge-count{background:var(--accent);color:#fff;border-radius:999px;font-size:10.5px;padding:1px 6px;margin-left:5px;}
+
+.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin-bottom:22px;}
+.infocard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;}
+.infocard .lbl{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;}
+.infocard .big{font-size:18px;font-weight:500;}
+.infocard .row2{display:flex;justify-content:space-between;font-size:13px;margin-top:6px;color:var(--muted);}
+
+.batchgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;}
+.batchcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;}
+.batchcard .bhead{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;}
+.batchcard .vno{font-weight:500;font-size:14.5px;}
+.batchcard .meta{font-size:12.5px;color:var(--muted);margin-bottom:10px;}
+.batchcard .emplist{max-height:200px;overflow-y:auto;border-top:1px solid var(--border);padding-top:8px;min-height:44px;}
+.batchcard .emplist .e{display:grid;grid-template-columns:1fr 92px 100px;gap:8px;font-size:12.5px;padding:5px 4px;border-radius:6px;cursor:grab;}
+.batchcard .emplist .e:hover{background:var(--bg);}
+.batchcard .emplist .e .nm{color:var(--ink);}
+.batchcard .emplist .e .ph{color:var(--muted);}
+.batchcard .emplist .e .st{color:var(--faint);text-align:right;}
+.batchcard.dragover{border-color:var(--accent);background:var(--accent-bg);}
+.viewtoggle button.active{background:var(--ink);color:#fff;border-color:var(--ink);}
+tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var(--border-strong);}
+
+.reqcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:16px;}
+.reqcard .info{flex:1;}
+.reqcard .info .t1{font-size:13.5px;}
+.reqcard .info .t2{font-size:12px;color:var(--muted);margin-top:2px;}
+.reqcard .actions{display:flex;gap:8px;}
+.btn-approve{background:var(--green);color:#fff;border:none;border-radius:7px;padding:7px 13px;font-size:12.5px;}
+.btn-reject{background:var(--red-bg);color:var(--red-dark);border:none;border-radius:7px;padding:7px 13px;font-size:12.5px;}
+
+.empty-note{color:var(--faint);font-size:13px;padding:30px 0;text-align:center;}
+.checkbox-cell{width:34px;}
+.att-btns{display:flex;align-items:center;gap:6px;}
+.att-btn{border:1px solid var(--border-strong);background:var(--surface);color:var(--muted);border-radius:7px;padding:6px 12px;font-size:12.5px;font-weight:500;}
+.att-btn.present.active{background:var(--ink);color:#fff;border-color:var(--ink);}
+.att-btn.absent.active{background:var(--red-bg);color:var(--red-dark);border-color:var(--red-bg);}
+.att-more{border:1px solid var(--border-strong);border-radius:7px;padding:5px 6px;font-size:12px;background:var(--surface);color:var(--muted);}
+.sel-toolbar{position:sticky;bottom:0;background:var(--ink);color:#fff;padding:12px 20px;border-radius:10px;
+  display:flex;align-items:center;gap:14px;margin-top:14px;}
+.sel-toolbar button{background:var(--accent);color:#fff;border:none;border-radius:7px;padding:8px 14px;font-size:13px;}
+</style>
+</head>
+<body>
+
+<div id="protobar">
+  <b>Vienna · prototype</b>
+  <span class="tag">real data from the onboarding export · for dev review only</span>
+  <div class="sw">
+    <button class="swbtn active" data-app="ops">dashboard.viennatechnologies.com</button>
+    <button class="swbtn" data-app="portal">people.viennatechnologies.com</button>
+  </div>
+  <button class="dbbtn" onclick="exportDatabase()" title="Download the current data as database.json">Export DB</button>
+  <button class="dbbtn" onclick="document.getElementById('dbImportInput').click()" title="Load a database.json file saved earlier">Import DB</button>
+  <input type="file" id="dbImportInput" accept="application/json" style="display:none" onchange="if(this.files[0]) importDatabaseFile(this.files[0]); this.value='';">
+</div>
+
+<!-- ===================== OPS DASHBOARD ===================== -->
+<div class="screen active" id="app-ops" style="display:flex;">
+  <div class="sidebar">
+    <div class="brand"><div class="chip">V</div><div class="name">Vienna</div></div>
+    <ul class="navlist">
+      <li><a href="#"><span class="dot"></span>Floor</a></li>
+      <li><a href="#"><span class="dot"></span>Maintenance</a></li>
+      <li><a href="#" class="active"><span class="dot"></span>People</a></li>
+      <li><a href="#"><span class="dot"></span>Tasks</a></li>
+      <li><a href="#"><span class="dot"></span>Episodes</a></li>
+      <li><a href="#"><span class="dot"></span>Quality</a></li>
+      <li><a href="#"><span class="dot"></span>Inventory</a></li>
+    </ul>
+  </div>
+  <div class="main">
+    <div class="pagehead">
+      <h1>People</h1>
+      <div style="display:flex;gap:8px;">
+      <button class="btn-secondary" onclick="openFunnelModal()">Pull from funnel</button>
+      <button class="btn-primary" onclick="openEditDrawer(null)">+ Add person</button>
+      </div>
+    </div>
+    <div class="tabsrow">
+      <button class="tab">Teams</button>
+      <button class="tab">Operators</button>
+      <button class="tab">Technicians</button>
+      <button class="tab">Overview</button>
+      <button class="tab">Hiring</button>
+      <button class="tab active new" data-ops-tab="allpeople">All Employees</button>
+      <button class="tab new" data-ops-tab="masterlog">Master log</button>
+    </div>
+
+    <!-- ALL PEOPLE -->
+    <div id="ops-allpeople" class="opstab">
+      <div class="tiles" id="opsTiles"></div>
+      <div class="toolbar">
+        <input type="text" id="opsSearch" placeholder="Search name, candidate no, GS no, phone…">
+        <select id="opsCatFilter"><option value="">All categories</option></select>
+        <select id="opsShiftFilter"><option value="">All shifts</option></select>
+        <select id="opsStatusFilter"><option value="">All statuses</option></select>
+        <div class="spacer"></div>
+        <span class="count-pill" id="opsCount"></span>
+      </div>
+      <div class="tablewrap">
+        <table class="data">
+          <thead><tr>
+            <th class="sortable" data-sort="candidateNo">Candidate no</th><th class="sortable" data-sort="gsNo">GS no</th><th class="sortable" data-sort="name">Name</th><th class="sortable" data-sort="category">Category</th><th class="sortable" data-sort="shift">Shift</th><th class="sortable" data-sort="doj">Date of joining</th>
+            <th class="sortable" data-sort="phone">Phone</th><th class="sortable" data-sort="boardingStop">Boarding stop</th><th class="sortable" data-sort="droppingStop">Dropping stop</th><th class="sortable" data-sort="station">Station</th><th class="sortable" data-sort="status">Status</th>
+          </tr></thead>
+          <tbody id="opsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MASTER LOG -->
+    <div id="ops-masterlog" class="opstab" style="display:none;">
+      <div class="toolbar">
+        <input type="text" id="logSearch" placeholder="Search by name or candidate no…">
+        <select id="logTypeFilter"><option value="">All change types</option></select>
+        <div class="spacer"></div>
+        <span class="count-pill" id="logCount"></span>
+      </div>
+      <div class="tablewrap">
+        <table class="data">
+          <thead><tr>
+            <th>Date / time</th><th>Candidate</th><th>Change type</th><th>Previous</th><th>New</th>
+            <th>Effective date</th><th>Reason</th><th>Changed by</th>
+          </tr></thead>
+          <tbody id="logTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== PEOPLE PORTAL ===================== -->
+<div class="screen" id="app-portal" style="display:none;">
+
+  <div id="portal-login" class="portalview">
+    <div class="portal-hdr"><div class="chip" style="width:28px;height:28px;background:#17171a;color:#fff;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:500;">V</div><div style="font-weight:500;">Vienna people portal</div></div>
+    <div class="login-wrap">
+      <div class="login-cards">
+        <div class="login-card">
+          <div class="icon">E</div>
+          <h3>Employee login</h3>
+          <div class="d">View your profile, transport & request changes</div>
+          <div class="field"><label for="empIdInput">Employee / candidate ID</label><input type="text" id="empIdInput" placeholder="e.g. 103"></div>
+          <div class="field"><label for="empPassInput">Passcode</label><input type="password" id="empPassInput" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
+          <button class="btn-primary" onclick="loginAs('employee')">Sign in</button>
+          <div class="hint">Demo: any passcode works. Try 103, 149, 166…</div>
+        </div>
+        <div class="login-card">
+          <div class="icon">T</div>
+          <h3>Transporter login</h3>
+          <div class="d">Batch employees, assign vehicles & roster</div>
+          <div class="field"><label for="transUserInput">Username</label><input type="text" id="transUserInput" placeholder="transporter1"></div>
+          <div class="field"><label for="transPassInput">Password</label><input type="password" id="transPassInput" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
+          <button class="btn-primary" onclick="loginAs('transporter')">Sign in</button>
+          <div class="hint">Demo: any credentials work</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EMPLOYEE DASHBOARD -->
+  <div id="portal-employee" class="portalview" style="display:none;">
+    <div class="portal-hdr">
+      <div class="chip" style="width:28px;height:28px;background:#17171a;color:#fff;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:500;">V</div>
+      <div style="font-weight:500;">Vienna people portal</div>
+      <div class="role"><span id="empHeaderName"></span><button class="btn-ghost" onclick="logout()">Log out</button></div>
+    </div>
+    <div class="portal-body">
+      <h1 style="font-size:19px;font-weight:500;margin:0 0 18px;">My profile</h1>
+      <div class="cardgrid" id="empProfileCards"></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:26px 0 10px;">
+        <h2 style="font-size:15px;font-weight:500;margin:0;">Transport</h2>
+        <button class="btn-primary" onclick="openRequestModal()">Request a change</button>
+      </div>
+      <div class="cardgrid" id="empTransportCards"></div>
+
+      <h2 style="font-size:15px;font-weight:500;margin:26px 0 10px;">Weekly roster</h2>
+      <div class="tablewrap">
+        <table class="data"><thead><tr><th>Day</th><th>Shift</th><th>Boarding time</th><th>Boarding stop</th></tr></thead>
+        <tbody id="empRosterBody"></tbody></table>
+      </div>
+
+      <h2 style="font-size:15px;font-weight:500;margin:26px 0 10px;">My requests</h2>
+      <div id="empRequestsList"><div class="empty-note">No requests submitted yet</div></div>
+
+      <h2 style="font-size:15px;font-weight:500;margin:26px 0 10px;">My change log</h2>
+      <div class="tablewrap">
+        <table class="data"><thead><tr><th>Date</th><th>Change type</th><th>Previous</th><th>New</th><th>Reason</th></tr></thead>
+        <tbody id="empLogBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRANSPORTER DASHBOARD -->
+  <div id="portal-transporter" class="portalview" style="display:none;">
+    <div class="portal-hdr">
+      <div class="chip" style="width:28px;height:28px;background:#17171a;color:#fff;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:500;">V</div>
+      <div style="font-weight:500;">Vienna people portal</div>
+      <div class="role">Transporter<button class="btn-ghost" onclick="logout()">Log out</button></div>
+    </div>
+    <div class="portal-body">
+      <div class="ptabsrow">
+        <button class="tab active" data-ptab="unassigned">Opted-in employees</button>
+        <button class="tab" data-ptab="roster">Roster / batches</button>
+        <button class="tab" data-ptab="hrStops">Stops master</button>
+      </div>
+
+      <div id="ptab-unassigned">
+        <div class="toolbar">
+          <input type="text" id="transSearch" placeholder="Search name or candidate no…">
+          <select id="transTownFilter"><option value="">All routes</option></select>
+          <select id="transShiftFilter"><option value="">All shifts</option></select>
+          <div class="spacer"></div>
+          <span class="count-pill" id="transCount"></span>
+        </div>
+        <div class="tablewrap">
+          <table class="data">
+            <thead><tr><th class="checkbox-cell"><input type="checkbox" id="transSelectAll"></th>
+              <th class="sortable" data-sort="candidateNo">Candidate no</th><th class="sortable" data-sort="name">Name</th><th class="sortable" data-sort="category">Category</th><th class="sortable" data-sort="shift">Shift</th><th class="sortable" data-sort="town">Route / town</th><th class="sortable" data-sort="boardingStop">Boarding stop</th></tr></thead>
+            <tbody id="transTableBody"></tbody>
+          </table>
+        </div>
+        <div class="sel-toolbar" id="transSelToolbar" style="display:none;">
+          <span id="transSelCount"></span>
+          <div style="flex:1;"></div>
+          <button onclick="openBatchModal()">Add to vehicle…</button>
+        </div>
+      </div>
+
+      <div id="ptab-roster" style="display:none;">
+        <div class="toolbar">
+          <input type="text" id="rosterSearch" placeholder="Search name or candidate no…">
+          <select id="rosterShiftFilter"><option value="">All shifts</option></select>
+          <div class="spacer"></div>
+          <div class="viewtoggle" style="display:flex;gap:6px;">
+            <button class="btn-secondary active" id="rviewCardBtn" data-rview="card">Card view</button>
+            <button class="btn-secondary" id="rviewTableBtn" data-rview="table">Table view</button>
+          </div>
+        </div>
+        <div class="batchgrid" id="batchGrid"></div>
+        <div class="tablewrap" id="rosterTableWrap" style="display:none;"></div>
+      </div>
+
+      <div id="ptab-hrStops" style="display:none;">
+        <div class="toolbar">
+          <input type="text" id="newStopRoute" placeholder="Route / town, e.g. Tumkur" style="max-width:220px;">
+          <input type="text" id="newStopName" placeholder="Stop name, e.g. SIT College" style="max-width:260px;">
+          <input type="text" id="newStopMaps" placeholder="Google Maps link" style="max-width:260px;">
+          <button class="btn-primary" onclick="addStop()">+ Add stop</button>
+          <div class="spacer"></div>
+          <span class="count-pill" id="stopsCount"></span>
+        </div>
+        <div class="tablewrap">
+          <table class="data">
+            <thead><tr><th>Route / town</th><th>Stop</th><th>Map</th><th></th></tr></thead>
+            <tbody id="stopsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- shared overlay / drawer (ops profile) -->
+<div class="overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
+<div class="drawer" id="profileDrawer"></div>
+
+<!-- shared modal -->
+<div class="modalbg" id="modalBg"><div class="modal" id="modalBody"></div></div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="data.js"></script>
+<script src="database.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
