@@ -86,7 +86,195 @@ function persist(){
   } catch (err) {
     console.warn('Could not save to this browser\'s local storage', err);
   }
+  scheduleGithubPush();
 }
+
+/* ======================================================================
+   GitHub shared database
+   ------------------------------------------------------------------
+   Optional layer on top of the local copy above. When connected, this
+   mirrors the local database to a database.json file in the same GitHub
+   repo this site is hosted from, so everyone who opens the page sees the
+   same data instead of each browser keeping its own private copy.
+
+   Reading database.json needs no credentials — this repo is public, so
+   anyone's browser can fetch the shared file directly.
+
+   WRITING needs a GitHub token (Contents: Read and write, scoped to only
+   this one repo). That token is never stored in any file in this
+   repository — it is entered once per browser via "Connect GitHub" in the
+   top bar and kept only in that browser's local storage. A browser with
+   no token can still see everyone else's shared data; it just can't push
+   its own changes until one is entered.
+   ====================================================================== */
+const GH_OWNER = 'ikamalesh';
+const GH_REPO = 'vietron';
+const GH_BRANCH = 'main';
+const GH_DB_PATH = 'database.json';
+const GH_TOKEN_KEY = 'vienna_github_write_token';
+const GH_SHA_KEY = 'vienna_github_last_sha';
+
+function ghGetToken(){ try { return localStorage.getItem(GH_TOKEN_KEY) || ''; } catch(err){ return ''; } }
+function ghSetToken(t){
+  try { if (t) localStorage.setItem(GH_TOKEN_KEY, t); else localStorage.removeItem(GH_TOKEN_KEY); } catch(err){}
+}
+function ghGetLastSha(){ try { return localStorage.getItem(GH_SHA_KEY) || ''; } catch(err){ return ''; } }
+function ghSetLastSha(sha){
+  try { if (sha) localStorage.setItem(GH_SHA_KEY, sha); else localStorage.removeItem(GH_SHA_KEY); } catch(err){}
+}
+
+// UTF-8 safe base64 helpers (GitHub's API moves file content as base64).
+function ghEncodeBase64(str){ return btoa(unescape(encodeURIComponent(str))); }
+function ghDecodeBase64(b64){ return decodeURIComponent(escape(atob(b64.replace(/\n/g, '')))); }
+
+let githubSync = { state: 'idle', message: 'Starting…', dirty: false };
+function setGithubStatus(state, message){
+  githubSync.state = state;
+  githubSync.message = message;
+  if (typeof renderGithubStatus === 'function') { try { renderGithubStatus(githubSync); } catch(err){} }
+}
+
+function ghApiHeaders(){
+  const h = { 'Accept': 'application/vnd.github+json' };
+  const t = ghGetToken();
+  if (t) h['Authorization'] = 'Bearer ' + t;
+  return h;
+}
+
+async function ghFetchRemote(){
+  const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${GH_DB_PATH}?ref=${GH_BRANCH}&_=${Date.now()}`;
+  const res = await fetch(url, { headers: ghApiHeaders(), cache: 'no-store' });
+  if (res.status === 404) return { notFound: true };
+  if (!res.ok) throw new Error('GitHub read failed: ' + res.status);
+  const json = await res.json();
+  return { data: JSON.parse(ghDecodeBase64(json.content)), sha: json.sha };
+}
+
+async function ghPushRemote(dbObject, baseSha){
+  const token = ghGetToken();
+  if (!token) return { ok:false, reason:'no-token' };
+  const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${GH_DB_PATH}`;
+  const body = {
+    message: 'Update database.json from Vienna dashboard',
+    content: ghEncodeBase64(JSON.stringify(dbObject, null, 2)),
+    branch: GH_BRANCH
+  };
+  if (baseSha) body.sha = baseSha;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'PUT',
+      headers: { ...ghApiHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch(err) {
+    return { ok:false, reason:'network' };
+  }
+  if (res.status === 409 || res.status === 422) return { ok:false, reason:'conflict' };
+  if (res.status === 401 || res.status === 403) return { ok:false, reason:'auth' };
+  if (!res.ok) return { ok:false, reason:'error', status: res.status };
+  const json = await res.json();
+  return { ok:true, sha: json.content.sha };
+}
+
+let ghPushTimer = null;
+function scheduleGithubPush(){
+  githubSync.dirty = true;
+  if (!ghGetToken()) { setGithubStatus('no-token', 'Not connected — saved to this browser only'); return; }
+  setGithubStatus('pending', 'Unsaved changes…');
+  if (ghPushTimer) clearTimeout(ghPushTimer);
+  ghPushTimer = setTimeout(runGithubPush, 3000);
+}
+
+async function runGithubPush(){
+  if (!ghGetToken()) { setGithubStatus('no-token', 'Not connected — saved to this browser only'); return; }
+  setGithubStatus('saving', 'Saving to GitHub…');
+  try {
+    // Always re-check the latest sha right before writing, so a save made
+    // elsewhere since we last looked doesn't get silently overwritten.
+    const latest = await ghFetchRemote();
+    const remoteSha = latest.notFound ? null : latest.sha;
+    const knownSha = ghGetLastSha();
+    if (remoteSha && knownSha && remoteSha !== knownSha) {
+      setGithubStatus('conflict', 'Someone else saved changes — resolve to continue');
+      if (typeof showGithubConflict === 'function') showGithubConflict(latest.data, remoteSha);
+      return;
+    }
+    const result = await ghPushRemote(DB, remoteSha);
+    if (result.ok) {
+      ghSetLastSha(result.sha);
+      githubSync.dirty = false;
+      setGithubStatus('saved', 'Saved to GitHub');
+    } else if (result.reason === 'conflict') {
+      try {
+        const fresh = await ghFetchRemote();
+        setGithubStatus('conflict', 'Someone else saved changes — resolve to continue');
+        if (typeof showGithubConflict === 'function') showGithubConflict(fresh.data, fresh.sha);
+      } catch(err) { setGithubStatus('error', 'Could not reach GitHub to resolve a conflict'); }
+    } else if (result.reason === 'auth') {
+      setGithubStatus('error', 'GitHub token rejected — reconnect in GitHub settings');
+    } else {
+      setGithubStatus('error', 'Could not save to GitHub — will retry');
+      ghPushTimer = setTimeout(runGithubPush, 15000);
+    }
+  } catch (err) {
+    setGithubStatus('offline', 'Offline — saved to this browser only, will retry');
+    ghPushTimer = setTimeout(runGithubPush, 15000);
+  }
+}
+
+function adoptRemoteDatabase(remoteData, sha){
+  try { localStorage.setItem(getCurrentDbKey(), JSON.stringify(remoteData)); } catch(err){}
+  ghSetLastSha(sha);
+  location.reload();
+}
+
+function loadTheirsFromConflict(remoteData, sha){ adoptRemoteDatabase(remoteData, sha); }
+
+async function keepMineFromConflict(remoteSha){
+  setGithubStatus('saving', 'Saving your version…');
+  const result = await ghPushRemote(DB, remoteSha);
+  if (result.ok) {
+    ghSetLastSha(result.sha);
+    githubSync.dirty = false;
+    setGithubStatus('saved', 'Saved to GitHub');
+  } else {
+    setGithubStatus('error', 'Could not save — try again');
+  }
+}
+
+async function githubBootSync(){
+  setGithubStatus('loading', 'Checking GitHub for the latest data…');
+  try {
+    const remote = await ghFetchRemote();
+    if (remote.notFound) {
+      setGithubStatus(ghGetToken() ? 'no-remote' : 'no-token', 'No shared database on GitHub yet');
+      return;
+    }
+    const knownSha = ghGetLastSha();
+    if (!knownSha) {
+      // First time this browser has ever synced — adopt the shared copy.
+      adoptRemoteDatabase(remote.data, remote.sha);
+      return;
+    }
+    if (remote.sha === knownSha) {
+      setGithubStatus(ghGetToken() ? 'saved' : 'no-token',
+        ghGetToken() ? 'Up to date with GitHub' : 'Viewing shared data (connect to save changes)');
+      return;
+    }
+    // The shared copy moved on since this browser last saw it.
+    if (!githubSync.dirty) {
+      adoptRemoteDatabase(remote.data, remote.sha);
+    } else if (typeof showGithubConflict === 'function') {
+      setGithubStatus('conflict', 'Someone else saved changes — resolve to continue');
+      showGithubConflict(remote.data, remote.sha);
+    }
+  } catch (err) {
+    setGithubStatus('offline', "Could not reach GitHub — showing this browser's saved copy");
+  }
+}
+
+githubBootSync();
 
 async function exportDatabase(){
   const ok = await saveFile('database.json', JSON.stringify(DB, null, 2));

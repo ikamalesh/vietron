@@ -919,6 +919,112 @@ function closeModal(){ document.getElementById('modalBg').classList.remove('show
 document.getElementById('modalBg').addEventListener('click', e=>{ if(e.target.id==='modalBg') closeModal(); });
 
 /* ====================================================================
+   GITHUB SHARED DATABASE — status badge, connect/disconnect, conflicts
+   ==================================================================== */
+const GH_STATUS_LABELS = {
+  idle: '● Starting…',
+  loading: '◐ Checking GitHub…',
+  saving: '◐ Saving to GitHub…',
+  pending: '● Unsaved changes…',
+  saved: '✓ Saved to GitHub',
+  offline: '⚠ Offline — local only',
+  error: '⚠ Save failed — retrying',
+  conflict: '⚠ Conflict — click to resolve',
+  'no-token': '○ Not connected — click to connect',
+  'no-remote': '○ No shared data yet — click to connect'
+};
+function renderGithubStatus(status){
+  const el = document.getElementById('ghSyncBadge');
+  if (!el) return;
+  el.className = 'ghbadge gh-' + status.state;
+  el.textContent = GH_STATUS_LABELS[status.state] || status.message || status.state;
+  el.title = status.message || 'Click for GitHub sync settings';
+}
+
+function openGithubConnectModal(){
+  const hasToken = !!ghGetToken();
+  document.getElementById('modalBody').innerHTML = `
+    <h3>GitHub shared database</h3>
+    <div class="ghmodal-note">
+      This dashboard and the people portal share one <code>database.json</code> file
+      in the <code>ikamalesh/vietron</code> GitHub repo. Anyone can view that shared
+      data here with no setup. To <b>save</b> changes so everyone else sees them too,
+      this browser needs a GitHub token — entered once below, kept only in this
+      browser's storage, and never written into any file in the repo.
+    </div>
+    ${hasToken ? `
+      <div class="ghmodal-field"><label>Connected</label>
+        <div style="font-size:13px;">A write token is saved in this browser. Changes you make here sync to GitHub automatically.</div>
+      </div>
+      <div class="modalactions">
+        <button class="btn-secondary" onclick="manualGithubSync()">Sync now</button>
+        <button class="btn-secondary" onclick="disconnectGithubToken()">Disconnect</button>
+        <button class="btn-primary" onclick="closeModal()">Done</button>
+      </div>
+    ` : `
+      <ol class="ghmodal-steps">
+        <li>On GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
+        <li>Repository access: "Only select repositories" → <code>vietron</code> only.</li>
+        <li>Permissions: Contents → Read and write (nothing else needed).</li>
+        <li>Generate, copy the token, and paste it below.</li>
+      </ol>
+      <div class="ghmodal-field"><label for="ghTokenInput">GitHub token</label>
+        <input type="password" id="ghTokenInput" placeholder="github_pat_…" autocomplete="off">
+      </div>
+      <div class="ghmodal-warn">Don't paste this on a shared or public computer — anyone using this browser afterwards could use it to write to the repo.</div>
+      <div class="modalactions">
+        <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" onclick="saveGithubToken()">Connect</button>
+      </div>
+    `}`;
+  openModal();
+}
+function saveGithubToken(){
+  const val = (document.getElementById('ghTokenInput').value || '').trim();
+  if (!val) { toast('Paste a token first'); return; }
+  ghSetToken(val);
+  closeModal();
+  toast('Connected — syncing…');
+  githubBootSync();
+}
+function disconnectGithubToken(){
+  ghSetToken('');
+  closeModal();
+  setGithubStatus('no-token', 'Not connected — saved to this browser only');
+  toast('Disconnected from GitHub — changes will only save to this browser');
+}
+function manualGithubSync(){
+  closeModal();
+  githubBootSync();
+}
+
+function showGithubConflict(remoteData, remoteSha){
+  const remoteCount = (remoteData.employees || []).length;
+  const localCount = employees.length;
+  document.getElementById('modalBody').innerHTML = `
+    <h3>Someone else saved changes</h3>
+    <div class="ghmodal-note">
+      The shared database on GitHub changed since this browser last synced
+      (now ${remoteCount} employees there vs ${localCount} here). Keeping both
+      versions isn't possible automatically — pick one:
+    </div>
+    <div class="modalactions">
+      <button class="btn-secondary" onclick="resolveGithubConflict('theirs', ${JSON.stringify(remoteSha)})">Use their version</button>
+      <button class="btn-primary" onclick="resolveGithubConflict('mine', ${JSON.stringify(remoteSha)})">Keep my version</button>
+    </div>`;
+  window._ghConflictRemoteData = remoteData;
+  openModal();
+}
+function resolveGithubConflict(choice, remoteSha){
+  if (choice === 'theirs') {
+    loadTheirsFromConflict(window._ghConflictRemoteData, remoteSha);
+  } else {
+    closeModal();
+    keepMineFromConflict(remoteSha);
+  }
+}
+
+/* ====================================================================
    PEOPLE PORTAL
    ==================================================================== */
 function loginAs(role){

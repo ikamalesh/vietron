@@ -37,6 +37,19 @@ a{color:inherit;}
 #protobar button.swbtn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
 #protobar button.dbbtn{background:#2c2c30;color:#e9e7ea;border:1px solid #3c3c40;border-radius:7px;padding:6px 12px;font-size:12.5px;margin-left:6px;}
 #protobar button.dbbtn:hover{background:#3c3c40;}
+#protobar .ghbadge{display:inline-flex;align-items:center;gap:5px;margin-left:10px;padding:6px 11px;border-radius:7px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid #3c3c40;background:#2c2c30;color:#c8c6ca;white-space:nowrap;}
+#protobar .ghbadge:hover{background:#3c3c40;}
+#protobar .ghbadge.gh-saved{color:#8ee8a8;}
+#protobar .ghbadge.gh-saving,#protobar .ghbadge.gh-pending,#protobar .ghbadge.gh-loading{color:#f3c969;}
+#protobar .ghbadge.gh-no-token,#protobar .ghbadge.gh-no-remote{color:#9ca3af;}
+#protobar .ghbadge.gh-offline,#protobar .ghbadge.gh-error{color:#f08a8a;}
+#protobar .ghbadge.gh-conflict{color:#fff;background:#b23b3b;border-color:#b23b3b;}
+.ghmodal-field{margin-bottom:14px;}
+.ghmodal-field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px;}
+.ghmodal-field input[type="password"],.ghmodal-field input[type="text"]{width:100%;padding:8px 10px;border:1px solid var(--border-strong);border-radius:7px;font-size:13px;}
+.ghmodal-note{background:var(--surface-2,#f4f4f6);border:1px solid var(--border);border-radius:9px;padding:11px 13px;font-size:12.3px;color:var(--muted);line-height:1.5;margin-bottom:16px;}
+.ghmodal-steps{font-size:12.3px;color:var(--muted);line-height:1.6;margin:0 0 16px 0;padding-left:18px;}
+.ghmodal-warn{color:var(--red-dark,#a33);font-size:12px;margin-top:8px;}
 
 /* ---------- layout shells ---------- */
 .screen{display:none;}
@@ -224,6 +237,7 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
   <button class="dbbtn" onclick="exportDatabase()" title="Download the current data as database.json">Export DB</button>
   <button class="dbbtn" onclick="document.getElementById('dbImportInput').click()" title="Load a database.json file saved earlier">Import DB</button>
   <input type="file" id="dbImportInput" accept="application/json" style="display:none" onchange="if(this.files[0]) importDatabaseFile(this.files[0]); this.value='';">
+  <span id="ghSyncBadge" class="ghbadge" onclick="openGithubConnectModal()" title="Click for GitHub sync settings">●  Starting…</span>
 </div>
 
 <!-- ===================== OPS DASHBOARD ===================== -->
