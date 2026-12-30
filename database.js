@@ -25,7 +25,20 @@
    Import to move data around until there's a real backend.
    ====================================================================== */
 
-const DB_KEY = 'vienna_people_db_v2';
+const DB_BASE_KEY = 'vienna_people_db_v2';
+const DB_POINTER_KEY = 'vienna_people_db_pointer';
+// The database can be rotated onto a brand-new storage key (keeping the
+// old one untouched) whenever a bulk delete needs to clear the working
+// copy without erasing what a browser already holds under an older key.
+function getCurrentDbKey(){
+  try { return localStorage.getItem(DB_POINTER_KEY) || DB_BASE_KEY; } catch(err){ return DB_BASE_KEY; }
+}
+function rotateDbKey(){
+  const rand = Math.random().toString(36).slice(2,8);
+  const newKey = DB_BASE_KEY + '_' + rand;
+  try { localStorage.setItem(DB_POINTER_KEY, newKey); } catch(err){}
+  return newKey;
+}
 
 function seedDatabase(){
   return {
@@ -36,6 +49,9 @@ function seedDatabase(){
     funnel: FUNNEL.map(f => ({ ...f })),
     stops: STOPS.map(s => ({ ...s })),
     partners: PARTNERS.map(p => ({ ...p })),
+    categories: [...CATEGORIES],
+    shifts: [...SHIFTS],
+    statuses: [...STATUSES],
     pendingRequests: [],
     attendance: {},
     logSeq: 2000,
@@ -46,7 +62,7 @@ function seedDatabase(){
 
 function loadDatabase(){
   try {
-    const raw = localStorage.getItem(DB_KEY);
+    const raw = localStorage.getItem(getCurrentDbKey());
     if (raw) {
       const parsed = JSON.parse(raw);
       // Fill in anything a newer version of this prototype added (like
@@ -66,7 +82,7 @@ let DB = loadDatabase();
 
 function persist(){
   try {
-    localStorage.setItem(DB_KEY, JSON.stringify(DB));
+    localStorage.setItem(getCurrentDbKey(), JSON.stringify(DB));
   } catch (err) {
     console.warn('Could not save to this browser\'s local storage', err);
   }
@@ -82,7 +98,7 @@ function importDatabaseFile(file){
   reader.onload = () => {
     try {
       const parsed = JSON.parse(reader.result);
-      ['employees','changeLogs','batches','unbatched','funnel','stops','partners','pendingRequests','attendance']
+      ['employees','changeLogs','batches','unbatched','funnel','stops','partners','categories','shifts','statuses','pendingRequests','attendance']
         .forEach(k => { if (parsed[k] !== undefined) DB[k] = parsed[k]; });
       if (typeof parsed.logSeq === 'number') DB.logSeq = parsed.logSeq;
       if (typeof parsed.stopSeq === 'number') DB.stopSeq = parsed.stopSeq;

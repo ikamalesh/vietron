@@ -94,6 +94,12 @@ table.data td{padding:10px 14px;border-bottom:1px solid var(--border);font-size:
 table.data tbody tr:last-child td{border-bottom:none;}
 table.data tbody tr{cursor:pointer;}
 table.data tbody tr:hover{background:var(--accent-bg);}
+table.data .oe-input{width:100%;border:1px solid var(--border-strong);border-radius:6px;padding:6px 8px;font-size:12.8px;background:var(--bg);color:var(--ink);}
+table.data.review-table th, table.data.review-table td{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;}
+table.data.review-table td select{width:100%;}
+table.data .oe-input:focus{outline:none;border-color:var(--accent);}
+#opsPeopleTable.editing tbody tr{cursor:default;}
+#opsPeopleTable.editing tbody tr:hover{background:none;}
 .tablewrap{overflow-x:auto;border-radius:var(--radius);}
 
 .pill{display:inline-flex;align-items:center;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:500;}
@@ -125,7 +131,10 @@ table.data tbody tr:hover{background:var(--accent-bg);}
 .modalbg{position:fixed;inset:0;background:rgba(20,20,19,.4);display:none;align-items:center;justify-content:center;z-index:320;}
 .modalbg.show{display:flex;}
 .modal{background:var(--surface);border-radius:14px;padding:24px;width:460px;max-width:92vw;max-height:88vh;overflow-y:auto;}
-.modal.modal-wide{width:860px;}
+.modal.modal-wide{width:90vw;max-height:90vh;}
+.modal-wrap{position:relative;}
+.modal-x{position:absolute;top:14px;right:16px;z-index:10;background:var(--bg);border:1px solid var(--border-strong);border-radius:50%;width:30px;height:30px;font-size:17px;line-height:1;color:var(--muted);display:flex;align-items:center;justify-content:center;}
+.modal-x:hover{background:var(--accent-bg);color:var(--accent-dark);}
 .modal h3{margin:0 0 4px;font-size:16px;}
 .modal .msub{color:var(--muted);font-size:13px;margin-bottom:16px;}
 .field{margin-bottom:14px;}
@@ -248,6 +257,7 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
       <button class="tab active new" data-ops-tab="allpeople">All Employees</button>
       <button class="tab new" data-ops-tab="masterlog">Master log</button>
       <button class="tab new" data-ops-tab="partners">Manage partners</button>
+      <button class="tab new" data-ops-tab="masters">Manage masters</button>
     </div>
 
     <!-- ALL PEOPLE -->
@@ -259,13 +269,17 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
         <select id="opsShiftFilter"><option value="">All shifts</option></select>
         <select id="opsStatusFilter"><option value="">All statuses</option></select>
         <div class="spacer"></div>
+        <button class="btn-secondary" id="opsEditAllBtn" onclick="toggleOpsEditAll()">Edit all</button>
+        <button class="btn-primary" id="opsSaveAllBtn" onclick="saveOpsEditAll()" style="display:none;">Save all</button>
+        <button class="btn-ghost" id="opsCancelAllBtn" onclick="cancelOpsEditAll()" style="display:none;">Cancel</button>
+        <button class="btn-ghost" style="color:var(--red-dark);" onclick="openDeleteAllEmployeesModal()">Delete all employees</button>
         <span class="count-pill" id="opsCount"></span>
       </div>
       <div class="tablewrap">
-        <table class="data">
+        <table class="data" id="opsPeopleTable">
           <thead><tr>
-            <th class="sortable" data-sort="candidateNo">Candidate no</th><th class="sortable" data-sort="gsNo">GS no</th><th class="sortable" data-sort="name">Name</th><th class="sortable" data-sort="category">Category</th><th class="sortable" data-sort="shift">Shift</th><th class="sortable" data-sort="doj">Date of joining</th>
-            <th class="sortable" data-sort="phone">Phone</th><th class="sortable" data-sort="boardingStop">Boarding stop</th><th class="sortable" data-sort="droppingStop">Dropping stop</th><th class="sortable" data-sort="station">Station</th><th class="sortable" data-sort="status">Status</th>
+            <th class="sortable" data-sort="candidateNo">Candidate no</th><th class="sortable" data-sort="tokenNumber">Token no</th><th class="sortable" data-sort="gsNo">GS no</th><th class="sortable" data-sort="name">Name</th><th class="sortable" data-sort="category">Category</th><th class="sortable" data-sort="shift">Shift</th><th class="sortable" data-sort="doj">Date of joining</th>
+            <th class="sortable" data-sort="phone">Phone</th><th class="sortable" data-sort="boardingStop">Boarding stop</th><th class="sortable" data-sort="droppingStop">Dropping stop</th><th class="sortable" data-sort="station">Station</th><th class="sortable" data-sort="status">Status</th><th>Transport</th>
           </tr></thead>
           <tbody id="opsTableBody"></tbody>
         </table>
@@ -305,6 +319,64 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
         </table>
       </div>
     </div>
+
+    <!-- MANAGE MASTERS -->
+    <div id="ops-masters" class="opstab" style="display:none;">
+      <div class="msub" style="color:var(--muted);font-size:13px;margin-bottom:16px;">
+        Categories, shifts and statuses used across All Employees, the funnel and rosters. A value can only be removed once nothing currently uses it.
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;">
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <h3 style="font-size:14.5px;font-weight:500;margin:0;">Categories</h3>
+            <span class="count-pill" id="mastersCategoriesCount"></span>
+          </div>
+          <div class="tablewrap"><table class="data"><thead><tr><th>Value</th><th>In use</th><th></th></tr></thead><tbody id="mastersCategoriesBody"></tbody></table></div>
+          <div class="toolbar" style="margin-top:10px;">
+            <input type="text" id="newCategoryInput" placeholder="New category name">
+            <button class="btn-primary" onclick="addMasterValue('categories')">+ Add</button>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <h3 style="font-size:14.5px;font-weight:500;margin:0;">Shifts</h3>
+            <span class="count-pill" id="mastersShiftsCount"></span>
+          </div>
+          <div class="tablewrap"><table class="data"><thead><tr><th>Value</th><th>In use</th><th></th></tr></thead><tbody id="mastersShiftsBody"></tbody></table></div>
+          <div class="toolbar" style="margin-top:10px;">
+            <input type="text" id="newShiftInput" placeholder="New shift name">
+            <button class="btn-primary" onclick="addMasterValue('shifts')">+ Add</button>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <h3 style="font-size:14.5px;font-weight:500;margin:0;">Statuses</h3>
+            <span class="count-pill" id="mastersStatusesCount"></span>
+          </div>
+          <div class="tablewrap"><table class="data"><thead><tr><th>Value</th><th>In use</th><th></th></tr></thead><tbody id="mastersStatusesBody"></tbody></table></div>
+          <div class="toolbar" style="margin-top:10px;">
+            <input type="text" id="newStatusInput" placeholder="New status name">
+            <button class="btn-primary" onclick="addMasterValue('statuses')">+ Add</button>
+          </div>
+        </div>
+      </div>
+
+      <h3 style="font-size:14.5px;font-weight:500;margin:26px 0 10px;">Stops master</h3>
+      <div class="toolbar">
+        <input type="text" id="newStopRoute" placeholder="Route / town, e.g. Tumkur" style="max-width:220px;">
+        <input type="text" id="newStopName" placeholder="Stop name, e.g. SIT College" style="max-width:260px;">
+        <input type="text" id="newStopMaps" placeholder="Google Maps link" style="max-width:260px;">
+        <button class="btn-primary" onclick="addStop()">+ Add stop</button>
+        <div class="spacer"></div>
+        <span class="count-pill" id="stopsCount"></span>
+      </div>
+      <div class="tablewrap">
+        <table class="data">
+          <thead><tr><th>Route / town</th><th>Stop</th><th>Map</th><th>In use</th><th></th></tr></thead>
+          <tbody id="stopsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -322,7 +394,7 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
           <div class="field"><label for="empIdInput">Employee / candidate ID</label><input type="text" id="empIdInput" placeholder="e.g. 103"></div>
           <div class="field"><label for="empPassInput">Passcode</label><input type="password" id="empPassInput" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"></div>
           <button class="btn-primary" onclick="loginAs('employee')">Sign in</button>
-          <div class="hint">Demo: any passcode works. Try 103, 149, 166…</div>
+          <div class="hint">Every employee's default password is 12345 — change it in their edit drawer in the dashboard</div>
         </div>
         <div class="login-card">
           <div class="icon">T</div>
@@ -382,7 +454,6 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
       <div class="ptabsrow">
         <button class="tab active" data-ptab="unassigned">Opted-in employees</button>
         <button class="tab" data-ptab="roster">Roster / batches</button>
-        <button class="tab" data-ptab="hrStops">Stops master</button>
       </div>
 
       <div id="ptab-unassigned">
@@ -390,6 +461,11 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
           <input type="text" id="transSearch" placeholder="Search name or candidate no…">
           <select id="transTownFilter"><option value="">All routes</option></select>
           <select id="transShiftFilter"><option value="">All shifts</option></select>
+          <select id="transGroupFilter">
+            <option value="">No grouping</option>
+            <option value="route">Group by route / town</option>
+            <option value="stop">Group by boarding stop</option>
+          </select>
           <div class="spacer"></div>
           <span class="count-pill" id="transCount"></span>
         </div>
@@ -421,23 +497,6 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
         <div class="tablewrap" id="rosterTableWrap" style="display:none;"></div>
       </div>
 
-      <div id="ptab-hrStops" style="display:none;">
-        <div class="toolbar">
-          <input type="text" id="newStopRoute" placeholder="Route / town, e.g. Tumkur" style="max-width:220px;">
-          <input type="text" id="newStopName" placeholder="Stop name, e.g. SIT College" style="max-width:260px;">
-          <input type="text" id="newStopMaps" placeholder="Google Maps link" style="max-width:260px;">
-          <button class="btn-primary" onclick="addStop()">+ Add stop</button>
-          <div class="spacer"></div>
-          <span class="count-pill" id="stopsCount"></span>
-        </div>
-        <div class="tablewrap">
-          <table class="data">
-            <thead><tr><th>Route / town</th><th>Stop</th><th>Map</th><th></th></tr></thead>
-            <tbody id="stopsTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-
     </div>
   </div>
 </div>
@@ -447,11 +506,12 @@ tr.roster-break td{background:var(--bg);font-weight:500;border-top:2px solid var
 <div class="drawer" id="profileDrawer"></div>
 
 <!-- shared modal -->
-<div class="modalbg" id="modalBg"><div class="modal" id="modalBody"></div></div>
+<div class="modalbg" id="modalBg"><div class="modal-wrap"><button class="modal-x" onclick="closeModal()" title="Close">&times;</button><div class="modal" id="modalBody"></div></div></div>
 
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="data.js"></script>
 <script src="database.js"></script>
 <script src="app.js"></script>
