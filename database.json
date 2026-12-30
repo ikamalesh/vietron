@@ -5687,7 +5687,7 @@
       "name": "Hari Om Rawal",
       "doj": "28/12/2026",
       "shift": "Evening",
-      "category": "Shiftleads",
+      "category": "Shift Lead",
       "phone": "7607342904",
       "password": "12345",
       "boardingCode": "R1009",
@@ -9791,7 +9791,7 @@
   "partners": [],
   "categories": [
     "Shift Operators",
-    "Shiftleads",
+    "Shift Lead",
     "Training Operators",
     "Technicians",
     "Trainers"
