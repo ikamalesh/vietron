@@ -4087,7 +4087,15 @@
       "stop": "Own-Transport"
     }
   ],
-  "partners": [],
+  "partners": [
+    {
+      "id": 1,
+      "username": "niriksha",
+      "password": "1234",
+      "employeeAccess": false,
+      "transporterAccess": true
+    }
+  ],
   "categories": [
     "Shift Operators",
     "Shift Lead",
@@ -4110,5 +4118,5 @@
   "attendance": {},
   "logSeq": 2000,
   "stopSeq": 12,
-  "partnerSeq": 0
+  "partnerSeq": 1
 }
